@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pagos TALTA 2026</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#14532d">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef6ef;--card:#fff;--tx:#1b1f24;--mu:#6b7280;--bd:#cfe3d2;--ac:#1e7a3c;--onac:#fff;--hd:#14532d;--ok:#d9f2e1;--okt:#14632f;--wa:#fff0c9;--wat:#7a5200;--er:#fbdcdc;--ert:#a11a1a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1a13;--card:#17241b;--tx:#e8eaed;--mu:#9aa3ad;--bd:#2c4433;--ac:#4cc27a;--onac:#06240f;--hd:#0b2e1a;--ok:#16391f;--okt:#7fe0a0;--wa:#42340d;--wat:#f2c96a;--er:#4a1d1d;--ert:#ff9b9b}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1a13;--card:#17241b;--tx:#e8eaed;--mu:#9aa3ad;--bd:#2c4433;--ac:#4cc27a;--onac:#06240f;--hd:#0b2e1a;--ok:#16391f;--okt:#7fe0a0;--wa:#42340d;--wat:#f2c96a;--er:#4a1d1d;--ert:#ff9b9b}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:14px}
+h1{font-size:20px;margin:4px 0 12px}h2{font-size:16px;margin:0 0 10px}
+nav{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+nav button{flex:1;min-width:110px}
+button,select,input{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;max-width:100%}
+button{cursor:pointer}button.on,button.pri{background:var(--ac);color:var(--onac);border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end}
+.grid label{display:flex;flex-direction:column;font-size:12px;color:var(--mu);gap:3px}
+.sc{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--card)}
+td.ok{background:var(--ok);color:var(--okt)}td.pa{background:var(--wa);color:var(--wat)}td.no{background:var(--er);color:var(--ert)}
+.mu{color:var(--mu);font-size:13px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.big{font-size:22px;font-weight:600}
+.top{background:var(--hd);color:#fff;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:12px;margin-bottom:14px;flex-wrap:wrap}.top b{font-size:17px}.top span{opacity:.85}.sp{flex:1}.top button{background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
+</style></head><body><main>
+<header class="top"><b>Colegio Privado TALTA</b><span>Control de pagos 2026</span><div class="sp"></div><button id="inst" hidden>Instalar app</button><span id="hb"><button onclick="respaldar()">Respaldar</button> <button onclick="salir()">Salir</button></span></header>
+<div id="err" class="card" hidden style="border-color:var(--ert);color:var(--ert)"></div>
+<nav id="nav"></nav><div id="v"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const SUPABASE_URL="https://yotqstuxmqnvpghhmypt.supabase.co",SUPABASE_KEY="sb_publishable_azM0wWsoEBC1SoXPi_uIVQ_kHGiPgkG";
+const MES=["MARZO","ABRIL","MAYO","JUNIO","JULIO","AGOSTO","SEPTIEMBRE","OCTUBRE","NOVIEMBRE","DICIEMBRE"];
+const MNUM={MARZO:2,ABRIL:3,MAYO:4,JUNIO:5,JULIO:6,AGOSTO:7,SEPTIEMBRE:8,OCTUBRE:9,NOVIEMBRE:10,DICIEMBRE:11};
+const CONC=["Mensualidad","Matrícula","Inscripción","Documentos","Otro"],MEDIO=["Yape","Efectivo","Plin","Transf."];
+let db=null,S={al:[],pa:[],ga:[],pe:[],ho:[]},tab="reg",grado="Todos",msg="",edit=null,RES={},mesD=new Date().toISOString().slice(0,7);
+const $=(s)=>document.querySelector(s),n2=(x)=>(+x||0).toLocaleString("es-PE",{minimumFractionDigits:0,maximumFractionDigits:2});
+const esc=(s)=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hoy=()=>new Date().toISOString().slice(0,10);
+const opts=(a,sel)=>a.map(x=>`<option${x===sel?" selected":""}>${esc(x)}</option>`).join("");
+function pagado(a,m){return (a.meses&&a.meses[m]||0)+S.pa.filter(p=>p.alumnoId===a.id&&p.concepto==="Mensualidad"&&p.mes===m).reduce((s,p)=>s+(+p.monto||0),0)}
+function vence(a,m){const y=a.anio||2026,cy=new Date().getFullYear();return y<cy||(y===cy&&MNUM[m]<=new Date().getMonth())}
+function deuda(a){return MES.filter(m=>vence(a,m)).reduce((s,m)=>s+Math.max(0,(a.cuota||0)-pagado(a,m)),0)}
+const alOrd=()=>S.al.filter(a=>(a.anio||2026)===anio).sort((x,y)=>(x.grado+x.nombre).localeCompare(y.grado+y.nombre));
+function nav(){$("#nav").innerHTML=[["reg","Registrar"],["alu","Alumnos"],["men","Mensualidades"],["doc","Docentes"],["res","Resumen"]].map(([k,t])=>`<button data-t="${k}" class="${tab===k?"on":""}">${t}</button>`).join("");
+ const ys=[...new Set([2026,new Date().getFullYear(),...S.al.map(a=>a.anio||2026)])];ys.push(Math.max(...ys)+1);ys.sort();
+ $("#nav").insertAdjacentHTML("beforeend",`<select id="ysel" style="flex:0 0 auto">${ys.map(y=>`<option${y===anio?" selected":""}>${y}</option>`).join("")}</select>`);
+ $("#ysel").onchange=e=>{anio=+e.target.value;render()};
+ $("#nav").onclick=e=>{const t=e.target.dataset.t;if(t){tab=t;render()}}}
+function render(){nav();const v=$("#v");
+ if(!db){v.innerHTML='<div class="card">Abre esta página con tu sesión de Claude para ver y guardar los datos.</div>';return}
+ v.innerHTML=({reg:vReg,alu:vAlu,men:vMen,doc:vDoc,res:vRes})[tab]();bind()}
+function vReg(){const a=alOrd(),mov=[...S.pa.map(p=>({...p,t:"p"})),...S.ga.map(g=>({...g,t:"g"}))].sort((x,y)=>(y.fecha||"").localeCompare(x.fecha||"")).slice(0,15);
+ return `<div class="card"><h2>Registrar pago</h2><div class="grid">
+ <label>Fecha<input type="date" id="pf" value="${hoy()}"></label>
+ <label>Alumno<select id="pa">${a.map(x=>`<option value="${esc(x.id)}">${esc(x.grado)} · ${esc(x.nombre)}</option>`).join("")}</select></label>
+ <label>Concepto<select id="pc">${opts(CONC)}</select></label>
+ <label>Mes<select id="pm">${opts(MES,MES[Math.min(Math.max(new Date().getMonth()-2,0),9)])}</select></label>
+ <label>Medio<select id="pd">${opts(MEDIO)}</select></label>
+ <label>Monto<input type="number" id="pt" step="0.01"></label>
+ <button class="pri" id="bp">Guardar pago</button></div></div>
+ <div class="card"><h2>Registrar gasto</h2><div class="grid">
+ <label>Fecha<input type="date" id="gf" value="${hoy()}"></label>
+ <label>Motivo<input id="gm"></label>
+ <label>Medio<select id="gd">${opts(MEDIO)}</select></label>
+ <label>Monto<input type="number" id="gt" step="0.01"></label>
+ <button class="pri" id="bg">Guardar gasto</button></div></div>
+ <div class="card"><h2>Últimos movimientos</h2><div class="sc"><table><tr><th>Fecha</th><th>Detalle</th><th>Medio</th><th>Monto</th><th></th></tr>
+ ${mov.map(m=>`<tr><td>${esc(m.fecha)}</td><td>${m.t==="p"?esc(m.nombre)+" · "+esc(m.concepto)+(m.concepto==="Mensualidad"?" "+esc(m.mes):""):"Gasto: "+esc(m.motivo)}</td><td>${esc(m.medio)}</td><td>${m.t==="g"?"−":""}${n2(m.monto)}</td><td><button data-del="${m.t}:${esc(m.id)}">✕</button></td></tr>`).join("")||'<tr><td colspan="5" class="mu">Aún no hay movimientos</td></tr>'}</table></div></div>`}
+function vMen(){const gr=["Todos",...new Set(S.al.map(a=>a.grado))].sort(),al=alOrd().filter(a=>grado==="Todos"||a.grado===grado),tot=al.reduce((s,a)=>s+deuda(a),0);
+ return `<div class="card"><div class="row"><select id="gs">${opts(gr,grado)}</select><span>Pendiente a hoy: <span class="big">S/ ${n2(tot)}</span></span>
+ <label class="mu">Importar MENSUALIDADES_2026.xlsx <input type="file" id="imp" accept=".xlsx"></label></div><div class="mu" style="margin-bottom:8px">${esc(msg)}</div>
+ <div class="sc"><table><tr><th>Alumno</th><th>Cuota</th>${MES.map(m=>`<th>${m.slice(0,3)}</th>`).join("")}<th>Debe</th></tr>
+ ${al.map(a=>`<tr><td>${esc(a.grado)} · ${esc(a.nombre)}</td><td>${n2(a.cuota)}</td>${MES.map(m=>{const p=pagado(a,m),c=a.cuota||0,due=vence(a,m);return `<td class="${p>=c&&c?"ok":p>0?"pa":due?"no":""}">${p?n2(p):""}</td>`}).join("")}<td><b>${n2(deuda(a))}</b></td></tr>`).join("")||'<tr><td colspan="13" class="mu">Sin alumnos. Importa tu Excel de mensualidades.</td></tr>'}</table></div></div>`}
+function vAlu(){const e=S.al.find(x=>x.id===edit)||{},gr=[...new Set(S.al.map(a=>a.grado))];
+ return `<div class="card"><h2>${edit?"Editar alumno":"Agregar alumno ("+anio+")"}</h2><div class="grid">
+ <label>DNI<input id="ad" maxlength="8" inputmode="numeric" value="${esc(e.dni)}"></label>
+ <label>Apellidos y nombres<input id="an" value="${esc(e.nombre)}"></label>
+ <label>Grado<input id="ag" list="gl" value="${esc(e.grado)}"><datalist id="gl">${gr.map(g=>`<option value="${esc(g)}">`).join("")}</datalist></label>
+ <label>Cuota mensual<input type="number" id="ac" value="${esc(e.cuota??450)}"></label>
+ <label>Apoderado<input id="ap" value="${esc(e.apoderado)}"></label>
+ <label>Celular<input id="at" maxlength="9" inputmode="numeric" value="${esc(e.celular)}"></label>
+ <button class="pri" id="ba">${edit?"Guardar cambios":"Agregar"}</button>${edit?'<button id="bx">Cancelar</button>':""}</div></div>
+ <div class="card"><div class="row"><h2 style="margin:0">Alumnos ${anio} (${alOrd().length})</h2><button id="bpa">Crear lista ${anio+1} desde ${anio}</button></div><div class="sc"><table><tr><th>Alumno</th><th>DNI</th><th>Grado</th><th>Cuota</th><th>Apoderado</th><th>Celular</th><th></th></tr>
+ ${alOrd().map(a=>`<tr><td>${esc(a.nombre)}</td><td>${esc(a.dni)}</td><td>${esc(a.grado)}</td><td>${n2(a.cuota)}</td><td>${esc(a.apoderado)}</td><td>${esc(a.celular)}</td><td><button data-ae="${esc(a.id)}">Editar</button> <button data-ax="${esc(a.id)}">✕</button></td></tr>`).join("")}</table></div></div>`}
+function vDoc(){const ps=[...S.pe].sort((x,y)=>x.nombre.localeCompare(y.nombre)),en=S.ho.filter(h=>(h.fecha||"").slice(0,7)===mesD).sort((x,y)=>(x.fecha||"").localeCompare(y.fecha||"")),T=en.reduce((s,h)=>s+(+h.monto||0),0),P=en.filter(h=>h.pagado).reduce((s,h)=>s+(+h.monto||0),0);
+ return `<div class="card"><h2>Personal</h2><div class="grid">
+ <label>Nombre<input id="qn"></label><label>Tipo<select id="qt">${opts(["Docente","Administrativo"])}</select></label>
+ <label>Curso o cargo<input id="qc"></label><label>S/ por hora<input type="number" id="qr" value="20"></label>
+ <button class="pri" id="bq">Agregar personal</button></div>
+ <div class="row"><label class="mu">Importar desde PAGO_DOCENTES_-_ADMINISTRATIVOS_2026.xlsx <input type="file" id="impp" accept=".xlsx"></label><span class="mu">${esc(msgP)}</span></div>
+ <p class="mu">${ps.map(p=>esc(p.nombre)+" ("+esc(p.tipo)+")").join(" · ")||"Aún no hay personal"}</p></div>
+ <div class="card"><h2>Registrar horas o pago</h2><div class="grid">
+ <label>Persona<select id="hp">${ps.map(p=>`<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join("")}</select></label>
+ <label>Fecha<input type="date" id="hf" value="${hoy()}"></label>
+ <label>Detalle<input id="hd" placeholder="Ej: 19-23 OCT / Sueldo"></label>
+ <label>Horas<input type="number" id="hh"></label><label>Monto<input type="number" id="hm" step="0.01"></label>
+ <button class="pri" id="bh">Guardar</button></div><p class="mu">Con horas, el monto sale solo (horas × tarifa). Para administrativos escribe el monto directo.</p></div>
+ <div class="card"><div class="row"><input type="month" id="mm" value="${mesD}"><span>Total <b>S/ ${n2(T)}</b> · Pagado <b>S/ ${n2(P)}</b> · Pendiente <span class="big">S/ ${n2(T-P)}</span></span></div>
+ <div class="sc"><table><tr><th>Persona</th><th>Fecha</th><th>Detalle</th><th>Horas</th><th>Monto</th><th>Pagado</th><th></th></tr>
+ ${en.map(h=>`<tr><td>${esc(h.nombre)}</td><td>${esc(h.fecha)}</td><td>${esc(h.detalle)}</td><td>${h.horas||""}</td><td>${n2(h.monto)}</td><td><input type="checkbox" data-pg="${esc(h.id)}"${h.pagado?" checked":""}></td><td><button data-hx="${esc(h.id)}">✕</button></td></tr>`).join("")||'<tr><td colspan="7" class="mu">Sin registros este mes</td></tr>'}</table></div></div>`}
+function vRes(){const M={};const add=(f,k,medio,v)=>{const m=(f||"").slice(0,7);if(!m)return;M[m]=M[m]||{i:0,g:0,y:0,e:0,p:0};M[m][k]+=+v||0;if(k==="i")M[m][medio==="Efectivo"?"e":"y"]+=+v||0};
+ S.pa.forEach(p=>add(p.fecha,"i",p.medio,p.monto));S.ga.forEach(g=>add(g.fecha,"g",g.medio,g.monto));S.ho.filter(h=>h.pagado).forEach(h=>add(h.fecha,"p","",h.monto));
+ RES=M;const ks=Object.keys(M).sort().reverse();
+ return `<div class="card"><div class="row"><h2 style="margin:0">Ingresos y gastos por mes</h2><button class="pri" id="xl">Descargar Excel</button></div><div class="sc"><table><tr><th>Mes</th><th>Ingresos</th><th>(Yape/otros)</th><th>(Efectivo)</th><th>Gastos</th><th>Personal</th><th>Saldo</th></tr>
+ ${ks.map(k=>`<tr><td>${k}</td><td>${n2(M[k].i)}</td><td>${n2(M[k].y)}</td><td>${n2(M[k].e)}</td><td>${n2(M[k].g)}</td><td>${n2(M[k].p)}</td><td><b>${n2(M[k].i-M[k].g-M[k].p)}</b></td></tr>`).join("")||'<tr><td colspan="6" class="mu">Aún no hay movimientos registrados en esta web</td></tr>'}</table></div>
+ <p class="mu">Solo cuenta lo que se registre aquí. Las mensualidades importadas del Excel no cuentan como ingreso de un mes.</p></div>`}
+function bind(){
+ const on=(i,f)=>{const e=$(i);if(e)e.onclick=f};
+ const pa=$("#pa"),pm=$("#pm"),pc=$("#pc"),pt=$("#pt");
+ const sug=()=>{if(!pa||pc.value!=="Mensualidad")return;const a=S.al.find(x=>x.id===pa.value);if(a)pt.value=Math.max(0,(a.cuota||0)-pagado(a,pm.value))||""};
+ if(pa){pa.onchange=pm.onchange=pc.onchange=sug;sug()}
+ on("#bp",async()=>{const a=S.al.find(x=>x.id===pa.value),m=+pt.value;if(!a||!m)return alert("Falta alumno o monto");
+  await db.collection("pagos").add({fecha:$("#pf").value,alumnoId:a.id,nombre:a.nombre,concepto:pc.value,mes:pc.value==="Mensualidad"?pm.value:"",medio:$("#pd").value,monto:m})});
+ on("#bg",async()=>{const m=+$("#gt").value;if(!m||!$("#gm").value)return alert("Falta motivo o monto");
+  await db.collection("gastos").add({fecha:$("#gf").value,motivo:$("#gm").value,medio:$("#gd").value,monto:m})});
+ document.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{const[t,id]=b.dataset.del.split(":");if(confirm("¿Eliminar este movimiento?"))await db.collection(t==="p"?"pagos":"gastos").doc(id).delete()});
+ const gs=$("#gs");if(gs)gs.onchange=()=>{grado=gs.value;render()};
+ const im=$("#imp");if(im)im.onchange=()=>importar(im.files[0]);
+ on("#ba",async()=>{const d=$("#ad").value.trim(),n=$("#an").value.trim(),g=$("#ag").value.trim(),t=$("#at").value.trim();
+  if(!/^\d{8}$/.test(d))return alert("El DNI debe tener 8 dígitos");if(!n||!g)return alert("Falta nombre o grado");if(t&&!/^9\d{8}$/.test(t))return alert("El celular debe tener 9 dígitos y empezar con 9");
+  if(S.al.some(a=>a.dni===d&&a.id!==edit&&(a.anio||2026)===anio))return alert("Ya existe un alumno con ese DNI");
+  const o={dni:d,nombre:n,grado:g,cuota:+$("#ac").value||0,apoderado:$("#ap").value.trim(),celular:t};
+  if(edit){await db.collection("alumnos").doc(edit).update(o);edit=null}else await db.collection("alumnos").add({...o,meses:{},anio});render()});
+ on("#bx",()=>{edit=null;render()});
+ on("#bpa",pasarAnio);
+ document.querySelectorAll("[data-ae]").forEach(b=>b.onclick=()=>{edit=b.dataset.ae;render();scrollTo(0,0)});
+ document.querySelectorAll("[data-ax]").forEach(b=>b.onclick=async()=>{if(confirm("¿Eliminar alumno? Sus pagos registrados no se borran."))await db.collection("alumnos").doc(b.dataset.ax).delete()});
+ on("#bq",async()=>{const n=$("#qn").value.trim();if(!n)return alert("Falta el nombre");await db.collection("personal").add({nombre:n,tipo:$("#qt").value,curso:$("#qc").value.trim(),tarifa:+$("#qr").value||20})});
+ const hh=$("#hh");if(hh)hh.oninput=()=>{const p=S.pe.find(x=>x.id===$("#hp").value);$("#hm").value=hh.value&&p?(+hh.value)*(p.tarifa||20):""};
+ on("#bh",async()=>{const p=S.pe.find(x=>x.id===$("#hp").value),h=+$("#hh").value,m=+$("#hm").value;if(!p||!m)return alert("Falta persona o monto");await db.collection("horas").add({personalId:p.id,nombre:p.nombre,fecha:$("#hf").value,detalle:$("#hd").value.trim(),horas:h||0,monto:m,pagado:false})});
+ const mm=$("#mm");if(mm)mm.onchange=()=>{mesD=mm.value||mesD;render()};
+ document.querySelectorAll("[data-pg]").forEach(c=>c.onchange=()=>db.collection("horas").doc(c.dataset.pg).update({pagado:c.checked}));
+ document.querySelectorAll("[data-hx]").forEach(b=>b.onclick=async()=>{if(confirm("¿Eliminar?"))await db.collection("horas").doc(b.dataset.hx).delete()});
+ on("#xl",exportar);
+ const ip=$("#impp");if(ip)ip.onchange=()=>importarPersonal(ip.files[0]);
+}
+let sb=null,msgP="",anio=2026;
+function mkdb(){const subs={},refresh=async c=>{const{data,error}=await sb.from("docs").select("id,data").eq("coll",c);if(error)return fail(error);$("#err").hidden=true;(subs[c]||[]).forEach(f=>f({docs:data.map(r=>({id:r.id,data:()=>r.data}))}))};
+ sb.channel("docs").on("postgres_changes",{event:"*",schema:"public",table:"docs"},()=>Object.keys(subs).forEach(refresh)).subscribe();
+ return{collection:c=>({add:async d=>{const{data,error}=await sb.from("docs").insert({coll:c,data:d}).select("id").single();if(error)fail(error);refresh(c);return{id:data&&data.id}},
+  doc:id=>({update:async d=>{const{data:r}=await sb.from("docs").select("data").eq("coll",c).eq("id",id).single();if(r)await sb.from("docs").update({data:{...r.data,...d}}).eq("coll",c).eq("id",id);refresh(c)},delete:async()=>{await sb.from("docs").delete().eq("coll",c).eq("id",id);refresh(c)}}),
+  onSnapshot:f=>{(subs[c]=subs[c]||[]).push(f);refresh(c);return()=>{}}})}}
+let intentos=0,bloqueo=0;
+function fail(e){const m=(e&&e.message)||String(e),b=$("#err");b.hidden=false;b.textContent=(/permission denied/i.test(m)?"La base de datos no da permisos a tu usuario: falta ejecutar el SQL de permisos en Supabase. ":"")+"Detalle: "+m}
+function login(){$("#hb").hidden=true;$("#nav").innerHTML="";$("#v").innerHTML='<div class="card" style="max-width:380px;margin:30px auto"><h2>Ingresar</h2><div class="grid" style="grid-template-columns:1fr"><label>Correo<input id="le" type="email" autocomplete="username"></label><label>Clave<input id="lp" type="password" autocomplete="current-password"></label><button class="pri" id="lb">Entrar</button></div><p id="lm" style="color:var(--ert)"></p></div>';
+ const go=async()=>{if(Date.now()<bloqueo){$("#lm").textContent="Espera "+Math.ceil((bloqueo-Date.now())/1000)+" s para volver a intentar.";return}
+  $("#lb").disabled=true;const{error}=await sb.auth.signInWithPassword({email:$("#le").value.trim(),password:$("#lp").value});
+  if(!error)return location.reload();
+  intentos++;$("#lb").disabled=false;$("#lp").value="";$("#lp").focus();
+  if(intentos>=5){bloqueo=Date.now()+30000;intentos=0;$("#lm").textContent="Demasiados intentos. Espera 30 segundos."}else $("#lm").textContent="Correo o clave incorrectos. Intento "+intentos+" de 5."};
+ $("#lb").onclick=go;$("#lp").onkeydown=e=>{if(e.key==="Enter")go()}}
+async function salir(){await sb.auth.signOut();location.reload()}
+async function respaldar(){const{data}=await sb.from("docs").select("*");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));a.download="respaldo-talta-"+hoy()+".json";a.click()}
+async function importarPersonal(f){if(!f)return;msgP="Leyendo…";render();
+ try{const wb=XLSX.read(await f.arrayBuffer()),norm=t=>t.normalize("NFD").replace(/[^a-zA-Z]/g,"").toLowerCase(),found=[];
+  for(const sn of wb.SheetNames){const R=filas(wb.Sheets[sn]);
+   if(/^p\.?\s*doce/i.test(sn.trim())){for(const r of R)for(const i of [1,6]){const v=r[i];if(typeof v!=="string")continue;const m=v.trim().match(/^(.+?)\s*\((.+?)\)?\s*$/);if(m&&!/\d/.test(m[1])&&m[1].length>3&&m[1]===m[1].toUpperCase())found.push({nombre:m[1].trim(),tipo:"Docente",curso:m[2].trim(),tarifa:20})}}
+   else if(/^administrativo/i.test(sn.trim())){R.forEach((r,i)=>{if(r[4]==="P. MENSUAL"&&typeof r[1]==="string"&&R[i+1])found.push({nombre:r[1].trim(),tipo:"Administrativo",curso:String(R[i+1][1]||"").replace(/[()]/g,"").trim(),tarifa:20,sueldo:+R[i+1][4]||0})})}}
+  const nd=found.filter(x=>x.tipo==="Docente").map(x=>norm(x.nombre)),uniq=[];
+  for(const p of found){const n=norm(p.nombre);if(uniq.some(u=>norm(u.nombre)===n&&u.tipo===p.tipo))continue;if(p.tipo==="Docente"&&nd.some(o=>o!==n&&o.startsWith(n)))continue;uniq.push(p)}
+  const seen=new Set(S.pe.map(x=>norm(x.nombre)));let k=0;
+  for(const p of uniq){let nom=p.nombre;if(seen.has(norm(nom))){if(p.tipo==="Administrativo"&&!S.pe.some(x=>norm(x.nombre)===norm(nom)))nom+=" (adm.)";else continue}
+   seen.add(norm(nom));await db.collection("personal").add({...p,nombre:nom});k++}
+  msgP=`Importados ${k} (${uniq.length-k} ya existían).`}
+ catch(e){msgP="No pude leer el archivo: "+(e.message||e)}
+ render()}
+async function exportar(){try{const dl={save:async({filename,data})=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data]));a.download=filename;a.click()}};
+ const wb=XLSX.utils.book_new(),A=(n,r)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r),n);
+ const MN=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"],am=f=>({Año:+(f||"").slice(0,4)||"",Mes:MN[+(f||"").slice(5,7)-1]||""}),byF=(x,y)=>(x.fecha||"").localeCompare(y.fecha||"");
+ const ks=Object.keys(RES).sort(),filas=[];
+ for(const y of [...new Set(ks.map(k=>k.slice(0,4)))]){const t={i:0,y:0,e:0,g:0,p:0};
+  ks.filter(k=>k.startsWith(y)).forEach(k=>{const r=RES[k];filas.push({Año:+y,Mes:MN[+k.slice(5)-1],Ingresos:r.i,"Yape/otros":r.y,Efectivo:r.e,Gastos:r.g,Personal:r.p,Saldo:r.i-r.g-r.p});for(const c in t)t[c]+=r[c]});
+  filas.push({Año:+y,Mes:"TOTAL AÑO",Ingresos:t.i,"Yape/otros":t.y,Efectivo:t.e,Gastos:t.g,Personal:t.p,Saldo:t.i-t.g-t.p})}
+ A("Resumen",filas);
+ for(const g of [...new Set(S.al.map(a=>a.grado))].sort()){let n=0;A("Alumnos "+g+" "+anio,alOrd().filter(a=>a.grado===g).map(a=>{const r={"N°":++n,DNI:a.dni||"",Alumno:a.nombre,Cuota:a.cuota};MES.forEach(m=>r[m]=pagado(a,m));r["Total pagado"]=MES.reduce((t,m)=>t+pagado(a,m),0);r.Debe=deuda(a);return r}))}
+ A("Pagos",[...S.pa].sort(byF).map(p=>{const a=S.al.find(x=>x.id===p.alumnoId)||{};return{...am(p.fecha),Fecha:p.fecha,Grado:a.grado||"",Alumno:p.nombre,Concepto:p.concepto,"Mes que paga":p.mes,Medio:p.medio,Monto:p.monto}}));
+ A("Gastos",[...S.ga].sort(byF).map(g=>({...am(g.fecha),Fecha:g.fecha,Motivo:g.motivo,Medio:g.medio,Monto:g.monto})));
+ A("Personal",[...S.ho].sort(byF).map(h=>({...am(h.fecha),Persona:h.nombre,Fecha:h.fecha,Detalle:h.detalle,Horas:h.horas,Monto:h.monto,Pagado:h.pagado?"Sí":"No"})));
+ await dl.save({filename:"resumen-talta-"+hoy()+".xlsx",data:XLSX.write(wb,{type:"array",bookType:"xlsx"})})}catch(e){if(!e||e.code!=="declined")alert("No se pudo descargar: "+((e&&e.message)||e))}}
+const filas=ws=>{const o=XLSX.utils.decode_range(ws["!ref"]||"A1").s.c;return XLSX.utils.sheet_to_json(ws,{header:1,defval:null}).map(r=>Array(o).fill(null).concat(r))};
+async function pasarAnio(){const y=anio+1,nr=t=>t.normalize("NFD").replace(/[^a-zA-Z]/g,"").toLowerCase();if(!confirm(`Se crea la lista ${y} con los alumnos de ${anio}, subiendo de grado (los de 5° no pasan). ¿Continuar?`))return;let k=0;
+ for(const a of alOrd()){const n=parseInt(a.grado);if(!n||n>=5||S.al.some(x=>(x.anio||2026)===y&&nr(x.nombre)===nr(a.nombre)))continue;const{id,meses,anio:_,...r}=a;await db.collection("alumnos").add({...r,grado:(n+1)+"°",anio:y,meses:{}});k++}
+ anio=y;msg=`Se crearon ${k} alumnos para ${y}.`;render()}
+async function importar(f){if(!f)return;msg="Leyendo…";render();
+ try{const wb=XLSX.read(await f.arrayBuffer()),pay=[],lista=[],norm=t=>t.normalize("NFD").replace(/[^a-zA-Z]/g,"").toLowerCase();
+  for(const sn of wb.SheetNames){const R=filas(wb.Sheets[sn]);
+   if(/^lista/i.test(sn.trim())){let g="";for(const r of R){if((r[2]||"").toString().trim().toUpperCase()==="ESTUDIANTE"){g=(r[0]||"").toString().trim();continue}const nom=(r[2]||"").toString().trim();if(g&&nom)lista.push({nombre:nom,grado:g})}continue}
+   if(!/^(1ro-|3ro|4to|5to)/i.test(sn.trim()))continue;let cols={},gr="";
+   for(const r of R){const h=(r[3]||"").toString().trim().toUpperCase();
+    if(h==="ESTUDIANTE"){gr=(r[1]||"").toString().trim();cols={};r.forEach((c,i)=>{const k=(c||"").toString().trim().toUpperCase();if(MNUM[k]!==undefined)cols[i]=k});continue}
+    const nom=(r[3]||"").toString().trim();if(!gr||!nom)continue;
+    const meses={},vals=[];for(const i in cols){const v=r[i];if(typeof v==="number"&&v>0){meses[cols[i]]=v;vals.push(v)}}
+    if(!vals.length)continue;const fr={};vals.forEach(v=>fr[v]=(fr[v]||0)+1);
+    pay.push({nombre:nom,grado:gr,cuota:+Object.keys(fr).sort((a,b)=>fr[b]-fr[a]||b-a)[0],meses})}}
+  const used=new Set(),all=[],modo=g=>{const c=pay.filter(p=>p.grado===g).map(p=>p.cuota);return c.length?c.sort((a,b)=>c.filter(v=>v===b).length-c.filter(v=>v===a).length)[0]:450};
+  for(const l of lista){const p=pay.find(x=>norm(x.nombre)===norm(l.nombre));if(p)used.add(p);all.push(p?{...p,nombre:l.nombre,grado:l.grado}:{nombre:l.nombre,grado:l.grado,cuota:modo(l.grado),meses:{}})}
+  pay.filter(p=>!used.has(p)).forEach(p=>all.push(p));
+  let k=0,u=0;for(const a of all){const ex=S.al.find(x=>x.nombre===a.nombre&&x.grado===a.grado&&(x.anio||2026)===anio);
+   if(ex){const hm=Object.keys(a.meses).length>0;if(hm||!Object.keys(ex.meses||{}).length){await db.collection("alumnos").doc(ex.id).update(hm?{meses:a.meses,cuota:a.cuota}:{cuota:a.cuota});u++}continue}
+   await db.collection("alumnos").add({...a,anio});k++}
+  msg=`Año ${anio}: ${k} alumnos nuevos, ${u} actualizados con sus pagos.`}
+ catch(e){msg="No pude leer el archivo: "+(e.message||e)}
+ render()}
+let ipr=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault();ipr=e;$("#inst").hidden=false});
+$("#inst").onclick=async()=>{if(!ipr)return;ipr.prompt();await ipr.userChoice;ipr=null;$("#inst").hidden=true};
+addEventListener("appinstalled",()=>{$("#inst").hidden=true});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+(async()=>{if(SUPABASE_KEY.startsWith("PEGA")){$("#v").innerHTML='<div class="card">Falta pegar la URL y la clave de Supabase al inicio del script.</div>';return}
+ sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);sb.auth.onAuthStateChange(ev=>{if(ev==="SIGNED_OUT")location.reload()});const{data:{session}}=await sb.auth.getSession();if(!session)return login();db=mkdb();
+ render();if(!db)return;
+ const sub=(c,k)=>db.collection(c).onSnapshot(s=>{S[k]=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
+ sub("alumnos","al");sub("pagos","pa");sub("gastos","ga");sub("personal","pe");sub("horas","ho")})();
+</script></main></body></html>
